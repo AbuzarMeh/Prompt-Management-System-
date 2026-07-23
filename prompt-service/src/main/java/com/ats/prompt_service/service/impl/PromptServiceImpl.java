@@ -12,23 +12,33 @@ import java.util.Map;
 import java.util.function.Consumer;
 import org.springframework.stereotype.Service;
 import jakarta.validation.ConstraintViolation;
+import com.ats.prompt_service.service.CloudinaryService;
+import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.validation.Validator;
 import com.ats.prompt_service.exception.ValidationException;
+import com.ats.prompt_service.exception.AttachmentUploadException;
+import org.springframework.web.multipart.MultipartFile;
+import com.ats.prompt_service.exception.AttachmentDeleteException;
 
+import java.io.IOException;
 
 @Service
 public class PromptServiceImpl implements PromptService {
 
     private final PromptRepository promptRepository;
     private final Validator validator;
+    private final CloudinaryService cloudinaryService;
 
     // Constructor Injection
-    public PromptServiceImpl(PromptRepository promptRepository,
-                         Validator validator) {
+    public PromptServiceImpl(
+            PromptRepository promptRepository,
+            Validator validator,
+            CloudinaryService cloudinaryService) {
 
         this.promptRepository = promptRepository;
         this.validator = validator;
+        this.cloudinaryService = cloudinaryService;
     }
 
     @Override
@@ -171,5 +181,76 @@ public class PromptServiceImpl implements PromptService {
         }
 
         setter.accept((String) value);
+    }
+
+    @Override
+    public Prompt uploadAttachment(UUID id, MultipartFile file) {
+
+        Prompt prompt = promptRepository.findById(id)
+                .orElseThrow(() ->
+                        new PromptNotFoundException(
+                                "Prompt not found with id: " + id
+                        ));
+
+        try {
+
+            Map<?, ?> uploadResult = cloudinaryService.uploadFile(file);
+
+            prompt.setAttachmentUrl(
+                    (String) uploadResult.get("secure_url")
+            );
+
+            prompt.setAttachmentPublicId(
+                    (String) uploadResult.get("public_id")
+            );
+
+            return promptRepository.save(prompt);
+
+        } catch (IOException ex) {
+
+            throw new AttachmentUploadException(
+                    "Failed to upload attachment.",
+                    ex
+            );
+
+        }
+    }
+    
+    @Override
+    public Prompt deleteAttachment(UUID id) {
+
+        Prompt prompt = promptRepository.findById(id)
+                .orElseThrow(() ->
+                        new PromptNotFoundException(
+                                "Prompt not found with id: " + id
+                        ));
+
+        if (prompt.getAttachmentPublicId() == null
+                || prompt.getAttachmentPublicId().isBlank()) {
+
+            throw new AttachmentDeleteException(
+                    "Prompt does not have an attachment."
+            );
+        }
+
+        try {
+
+            cloudinaryService.deleteFile(
+                    prompt.getAttachmentPublicId()
+            );
+
+            prompt.setAttachmentUrl(null);
+            prompt.setAttachmentPublicId(null);
+
+            return promptRepository.save(prompt);
+
+        } catch (IOException ex) {
+
+            throw new AttachmentDeleteException(
+                    "Failed to delete attachment.",
+                    ex
+            );
+
+        }
     }
 }

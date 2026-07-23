@@ -44,6 +44,18 @@ public class Prompt {
     @Schema(description = "Target model name", example = "gpt-4o-mini")
     private String modelTarget;
 
+    @Schema(
+            description = "Cloudinary attachment URL",
+            accessMode = Schema.AccessMode.READ_ONLY
+    )
+    private String attachmentUrl;
+
+    @Schema(
+            description = "Cloudinary public ID",
+            accessMode = Schema.AccessMode.READ_ONLY
+    )
+    private String attachmentPublicId;
+
     @Schema(description = "Creation timestamp", accessMode = Schema.AccessMode.READ_ONLY)
     private LocalDateTime createdAt;
 
@@ -53,9 +65,16 @@ public class Prompt {
     public Prompt() {
     }
 
-    public Prompt(UUID id, String name, String description, String content,
-                  String tags, String modelTarget,
-                  LocalDateTime createdAt, LocalDateTime updatedAt) {
+    public Prompt(UUID id,
+              String name,
+              String description,
+              String content,
+              String tags,
+              String modelTarget,
+              String attachmentUrl,
+              String attachmentPublicId,
+              LocalDateTime createdAt,
+              LocalDateTime updatedAt) {
         this.id = id;
         this.name = name;
         this.description = description;
@@ -64,6 +83,8 @@ public class Prompt {
         this.modelTarget = modelTarget;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
+        this.attachmentUrl = attachmentUrl;
+        this.attachmentPublicId = attachmentPublicId;
     }
 
     public UUID getId() {
@@ -128,6 +149,22 @@ public class Prompt {
 
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public String getAttachmentUrl() {
+        return attachmentUrl;
+    }
+
+    public void setAttachmentUrl(String attachmentUrl) {
+        this.attachmentUrl = attachmentUrl;
+    }
+
+    public String getAttachmentPublicId() {
+        return attachmentPublicId;
+    }
+
+    public void setAttachmentPublicId(String attachmentPublicId) {
+        this.attachmentPublicId = attachmentPublicId;
     }
 
     @PrePersist
