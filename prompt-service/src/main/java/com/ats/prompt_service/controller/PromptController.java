@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -69,6 +70,8 @@ public class PromptController {
                 .content(p.getContent())
                 .tags(p.getTags())
                 .modelTarget(p.getModelTarget())
+                .attachmentUrl(p.getAttachmentUrl())
+                .attachmentPublicId(p.getAttachmentPublicId())
                 .createdAt(p.getCreatedAt())
                 .updatedAt(p.getUpdatedAt())
                 .build();
@@ -151,5 +154,66 @@ public class PromptController {
                 Collections.singletonMap("exists", exists)
         );
     }
+
+        @PostMapping("/{id}/attachment")
+        @Operation(
+                summary = "Upload a prompt attachment",
+                description = "Uploads an attachment for the specified prompt."
+        )
+        @ApiResponses({
+                @ApiResponse(
+                        responseCode = "200",
+                        description = "Attachment uploaded successfully",
+                        content = @Content(
+                                schema = @Schema(implementation = Prompt.class)
+                        )
+                ),
+                @ApiResponse(
+                        responseCode = "404",
+                        description = "Prompt not found"
+                ),
+                @ApiResponse(
+                        responseCode = "500",
+                        description = "Attachment upload failed"
+                )
+        })
+        public ResponseEntity<Prompt> uploadAttachment(
+                @PathVariable UUID id,
+                @RequestParam("file") MultipartFile file) {
+
+        Prompt prompt = promptService.uploadAttachment(id, file);
+
+        return ResponseEntity.ok(prompt);
+        }
+
+        @DeleteMapping("/{id}/attachment")
+        @Operation(
+                summary = "Delete a prompt attachment",
+                description = "Deletes the attachment associated with the specified prompt."
+        )
+        @ApiResponses({
+                @ApiResponse(
+                        responseCode = "200",
+                        description = "Attachment deleted successfully",
+                        content = @Content(
+                                schema = @Schema(implementation = Prompt.class)
+                        )
+                ),
+                @ApiResponse(
+                        responseCode = "404",
+                        description = "Prompt not found"
+                ),
+                @ApiResponse(
+                        responseCode = "400",
+                        description = "Prompt has no attachment"
+                )
+        })
+        public ResponseEntity<Prompt> deleteAttachment(
+                @PathVariable UUID id) {
+
+        Prompt prompt = promptService.deleteAttachment(id);
+
+        return ResponseEntity.ok(prompt);
+        }
 
 }
