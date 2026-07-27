@@ -3,6 +3,7 @@ package com.ats.prompt_service.service.impl;
 import com.ats.prompt_service.dto.request.CreatePromptRequest;
 import com.ats.prompt_service.dto.request.UpdatePromptRequest;
 import com.ats.prompt_service.exception.PromptNotFoundException;
+import com.ats.prompt_service.exception.EmptyAttachmentException;
 import com.ats.prompt_service.entity.Prompt;
 import com.ats.prompt_service.repository.PromptRepository;
 import com.ats.prompt_service.service.PromptService;
@@ -186,6 +187,12 @@ public class PromptServiceImpl implements PromptService {
     @Override
     public Prompt uploadAttachment(UUID id, MultipartFile file) {
 
+        if (file == null || file.isEmpty()) {
+            throw new EmptyAttachmentException(
+                    "Attachment file cannot be empty."
+            );
+        }
+        
         Prompt prompt = promptRepository.findById(id)
                 .orElseThrow(() ->
                         new PromptNotFoundException(

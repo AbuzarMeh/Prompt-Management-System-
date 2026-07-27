@@ -10,7 +10,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.http.MediaType;
 
+
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -27,6 +30,9 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/prompts")
 @Tag(name = "Prompts", description = "Operations for managing prompt records")
+@Tag(name = "Prompts", description = "Operations for managing prompt records")
+@SecurityRequirement(name = "bearerAuth")
+
 public class PromptController {
 
     private final PromptService promptService;
@@ -155,7 +161,10 @@ public class PromptController {
         );
     }
 
-        @PostMapping("/{id}/attachment")
+        @PostMapping(
+                value = "/{id}/attachment",
+                consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+        )
         @Operation(
                 summary = "Upload a prompt attachment",
                 description = "Uploads an attachment for the specified prompt."

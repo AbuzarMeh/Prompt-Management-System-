@@ -10,7 +10,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
-
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -203,4 +204,50 @@ public class GlobalExceptionHandler {
                 validationErrors
         );
     }
+
+        @ExceptionHandler(MultipartException.class)
+        public ResponseEntity<ErrorResponse> handleMultipartException(
+                MultipartException ex,
+                HttpServletRequest request) {
+
+        ErrorResponse error = buildErrorResponse(
+                HttpStatus.BAD_REQUEST,
+                "Request must be multipart/form-data.",
+                request.getRequestURI(),
+                null
+        );
+
+        return ResponseEntity.badRequest().body(error);
+        }
+
+        @ExceptionHandler(MissingServletRequestPartException.class)
+        public ResponseEntity<ErrorResponse> handleMissingPart(
+                MissingServletRequestPartException ex,
+                HttpServletRequest request) {
+
+                ErrorResponse error = buildErrorResponse(
+                HttpStatus.BAD_REQUEST,
+                "Attachment file is required.",
+                request.getRequestURI(),
+                null
+                );
+
+                return ResponseEntity.badRequest().body(error);
+        }
+
+        @ExceptionHandler(EmptyAttachmentException.class)
+                public ResponseEntity<ErrorResponse> handleEmptyAttachment(
+                EmptyAttachmentException ex,
+                HttpServletRequest request) {
+
+                ErrorResponse error = buildErrorResponse(
+                        HttpStatus.BAD_REQUEST,
+                        ex.getMessage(),
+                        request.getRequestURI(),
+                        null
+                );
+
+                return ResponseEntity.badRequest().body(error);
+        }
+
 }
