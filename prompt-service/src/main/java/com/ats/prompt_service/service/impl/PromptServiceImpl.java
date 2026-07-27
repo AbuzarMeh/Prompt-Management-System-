@@ -15,6 +15,9 @@ import org.springframework.stereotype.Service;
 import jakarta.validation.ConstraintViolation;
 import com.ats.prompt_service.service.CloudinaryService;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.CachePut;
+import org.springframework.cache.annotation.CacheEvict;
 
 import jakarta.validation.Validator;
 import com.ats.prompt_service.exception.ValidationException;
@@ -89,7 +92,10 @@ public class PromptServiceImpl implements PromptService {
     }
 
     @Override
+    @Cacheable(value = "prompts", key = "#id")
     public Prompt getPromptById(UUID id) {
+
+        System.out.println("Fetching prompt from DATABASE: " + id);
 
         return promptRepository.findById(id)
                 .orElseThrow(() ->
@@ -99,13 +105,14 @@ public class PromptServiceImpl implements PromptService {
     }
 
     @Override
+    @CachePut(value = "prompts", key = "#id")
     public Prompt updatePrompt(UUID id, UpdatePromptRequest request) {
 
         Prompt existingPrompt = promptRepository.findById(id)
-        .orElseThrow(() ->
-                new PromptNotFoundException(
-                        "Prompt not found with id: " + id
-                ));
+                .orElseThrow(() ->
+                        new PromptNotFoundException(
+                                "Prompt not found with id: " + id
+                        ));
 
         existingPrompt.setName(request.getName());
         existingPrompt.setDescription(request.getDescription());
@@ -117,6 +124,7 @@ public class PromptServiceImpl implements PromptService {
     }
 
     @Override
+    @CacheEvict(value = "prompts", key = "#id")
     public void deletePrompt(UUID id) {
 
         if (!promptRepository.existsById(id)) {
@@ -134,6 +142,7 @@ public class PromptServiceImpl implements PromptService {
     }
 
     @Override
+    @CachePut(value = "prompts", key = "#id")
     public Prompt patchPrompt(UUID id, Map<String, Object> updates) {
 
         Prompt prompt = promptRepository.findById(id)
