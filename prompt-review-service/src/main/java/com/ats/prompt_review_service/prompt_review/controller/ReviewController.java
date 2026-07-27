@@ -4,6 +4,9 @@ import com.ats.prompt_review_service.prompt_review.dto.request.CreateReviewReque
 import com.ats.prompt_review_service.prompt_review.dto.response.ReviewSummaryResponse;
 import com.ats.prompt_review_service.prompt_review.entity.Review;
 import com.ats.prompt_review_service.prompt_review.service.ReviewService;
+import com.ats.prompt_review_service.prompt_review.service.ReviewDigestService;
+import com.ats.prompt_review_service.prompt_review.dto.response.ReviewDigestResponse;
+
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -17,9 +20,15 @@ import java.util.UUID;
 public class ReviewController {
 
     private final ReviewService reviewService;
+    private final ReviewDigestService reviewDigestService;
 
-    public ReviewController(ReviewService reviewService) {
+
+    public ReviewController(
+            ReviewService reviewService,
+            ReviewDigestService reviewDigestService) {
+
         this.reviewService = reviewService;
+        this.reviewDigestService = reviewDigestService;
     }
 
     @PostMapping
@@ -56,5 +65,18 @@ public class ReviewController {
         return ResponseEntity.ok(
                 reviewService.getReviewSummary(promptId)
         );
+    }
+
+    @GetMapping("/digest/latest")
+    public ResponseEntity<ReviewDigestResponse> getLatestDigest() {
+
+        ReviewDigestResponse digest =
+                reviewDigestService.getLatestDigest();
+
+        if (digest == null) {
+            return ResponseEntity.noContent().build();
+        }
+
+        return ResponseEntity.ok(digest);
     }
 }
