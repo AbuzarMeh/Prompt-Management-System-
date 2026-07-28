@@ -6,6 +6,7 @@ import com.ats.prompt_review_service.prompt_review.entity.Review;
 import com.ats.prompt_review_service.prompt_review.service.ReviewService;
 import com.ats.prompt_review_service.prompt_review.service.ReviewDigestService;
 import com.ats.prompt_review_service.prompt_review.dto.response.ReviewDigestResponse;
+import com.ats.prompt_review_service.prompt_review.dto.response.ReviewPageResponse;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -41,11 +42,20 @@ public class ReviewController {
     }
 
     @GetMapping
-    public ResponseEntity<List<Review>> getReviews(
-            @RequestParam(required = false) UUID promptId) {
+    public ResponseEntity<ReviewPageResponse> getReviews(
+            @RequestParam(required = false) UUID promptId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String direction) {
+
+        int pageNum = (page != null) ? page : 0;
+        int pageSize = (size != null) ? size : 10;
+        String sortField = (sortBy != null) ? sortBy : "reviewedAt";
+        String sortDirection = (direction != null) ? direction : "asc";
 
         return ResponseEntity.ok(
-                reviewService.getAllReviews(promptId)
+                reviewService.getReviewsPaginated(promptId, pageNum, pageSize, sortField, sortDirection)
         );
     }
 

@@ -8,6 +8,9 @@ import com.ats.prompt_review_service.prompt_review.entity.Review;
 import com.ats.prompt_review_service.prompt_review.exception.ReviewNotFoundException;
 import com.ats.prompt_review_service.prompt_review.repository.ReviewFileRepository;
 import com.ats.prompt_review_service.prompt_review.service.NotificationService;
+import com.ats.prompt_review_service.prompt_review.dto.response.ReviewPageResponse;
+import java.util.ArrayList;
+import java.util.Comparator;
 
 import com.ats.prompt_review_service.prompt_review.service.ReviewService;
 import org.springframework.stereotype.Service;
@@ -105,5 +108,51 @@ public class ReviewServiceImpl implements ReviewService {
 
         return summary;
     }
+
+        @Override
+        public ReviewPageResponse getReviewsPaginated(
+                UUID promptId, int page, int size, String sortBy, String direction) {
+
+        // Same filtering your existing getAllReviews already does.
+        List<Review> reviews = (promptId == null)
+                ? reviewRepository.findAll()
+                : reviewRepository.findByPromptId(promptId);
+
+        // No JPA here, so we build the Comparator by hand instead of
+        // letting Spring Data translate a string into SQL ORDER BY.
+        Comparator<Review> comparator = switch (sortBy) {
+                case "score" -> Comparator.comparing(Review::getScore);
+                case "reviewerName" -> Comparator.comparing(Review::getReviewerName);
+                case "reviewedAt" -> Comparator.comparing(Review::getReviewedAt);
+                default -> throw new IllegalArgumentException(
+                        "Invalid sortBy field: " + sortBy);
+        };
+
+        if ("desc".equalsIgnoreCase(direction)) {
+                comparator = comparator.reversed();
+        }
+
+        List<Review> sorted = new ArrayList<>(reviews);
+        sorted.sort(comparator);
+
+        int totalElements = sorted.size();
+        int totalPages = (int) Math.ceil((double) totalElements / size);
+
+        int fromIndex = page * size;
+        int toIndex = Math.min(fromIndex + size, totalElements);
+
+        // page is past the end -> empty page, not an exception
+        List<Review> pageContent = (fromIndex >= totalElements)
+                ? new ArrayList<>()
+                : sorted.subList(fromIndex, toIndex);
+
+        return ReviewPageResponse.builder()
+                .content(pageContent)
+                .totalElements(totalElements)
+                .totalPages(totalPages)
+                .currentPage(page)
+                .pageSize(size)
+                .build();
+        }
 
 }
