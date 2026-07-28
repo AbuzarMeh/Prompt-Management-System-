@@ -35,13 +35,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
+
         String path = request.getServletPath();
 
-        return path.equals("/actuator/health")
-                || path.equals("/swagger-ui.html")
-                || path.startsWith("/swagger-ui/")
-                || path.startsWith("/v3/api-docs/")
-                || path.equals("/api-docs");
+        System.out.println("PATH = " + path);
+
+        return path.startsWith("/swagger-ui")
+                || path.startsWith("/api-docs")
+                || path.startsWith("/actuator");
     }
 
     @Override

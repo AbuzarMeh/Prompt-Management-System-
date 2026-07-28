@@ -7,6 +7,8 @@ import com.ats.prompt_review_service.prompt_review.dto.response.ReviewSummaryRes
 import com.ats.prompt_review_service.prompt_review.entity.Review;
 import com.ats.prompt_review_service.prompt_review.exception.ReviewNotFoundException;
 import com.ats.prompt_review_service.prompt_review.repository.ReviewFileRepository;
+import com.ats.prompt_review_service.prompt_review.service.NotificationService;
+
 import com.ats.prompt_review_service.prompt_review.service.ReviewService;
 import org.springframework.stereotype.Service;
 
@@ -19,14 +21,17 @@ public class ReviewServiceImpl implements ReviewService {
 
     private final ReviewFileRepository reviewRepository;
     private final PromptServiceClient promptServiceClient;
-
+    private final NotificationService notificationService;
+    
     public ReviewServiceImpl(
-            ReviewFileRepository reviewRepository,
-            PromptServiceClient promptServiceClient) {
+        ReviewFileRepository reviewRepository,
+        PromptServiceClient promptServiceClient,
+        NotificationService notificationService) {
 
-        this.reviewRepository = reviewRepository;
-        this.promptServiceClient = promptServiceClient;
-    }
+    this.reviewRepository = reviewRepository;
+    this.promptServiceClient = promptServiceClient;
+    this.notificationService = notificationService;
+}
 
     @Override
         public Review createReview(CreateReviewRequest request) {
@@ -44,7 +49,11 @@ public class ReviewServiceImpl implements ReviewService {
         review.setScore(request.getScore());
         review.setFeedback(request.getFeedback());
 
-        return reviewRepository.save(review);
+        Review savedReview = reviewRepository.save(review);
+
+        notificationService.sendReviewNotification(savedReview);
+
+        return savedReview;
     }
 
     @Override
