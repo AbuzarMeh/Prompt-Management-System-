@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -204,6 +205,21 @@ public class GlobalExceptionHandler {
                 validationErrors
         );
     }
+        @ExceptionHandler(MaxUploadSizeExceededException.class)
+        public ResponseEntity<ErrorResponse> handleMaxUploadSizeExceeded(
+                        MaxUploadSizeExceededException ex,
+                        HttpServletRequest request) {
+
+                ErrorResponse error = buildErrorResponse(
+                        HttpStatus.BAD_REQUEST,
+                        "Attachment exceeds the maximum allowed upload size.",
+                        request.getRequestURI(),
+                        null
+                );
+
+                return ResponseEntity.badRequest().body(error);
+        }
+
 
         @ExceptionHandler(MultipartException.class)
         public ResponseEntity<ErrorResponse> handleMultipartException(
@@ -212,7 +228,7 @@ public class GlobalExceptionHandler {
 
         ErrorResponse error = buildErrorResponse(
                 HttpStatus.BAD_REQUEST,
-                "Request must be multipart/form-data.",
+                "Request must be multipart/form-data." ,
                 request.getRequestURI(),
                 null
         );
@@ -249,5 +265,20 @@ public class GlobalExceptionHandler {
 
                 return ResponseEntity.badRequest().body(error);
         }
+
+        @ExceptionHandler(UnsupportedAttachmentTypeException.class)
+        public ResponseEntity<ErrorResponse> handleUnsupportedAttachmentType(
+                UnsupportedAttachmentTypeException ex,
+                HttpServletRequest request) {
+
+        ErrorResponse error = buildErrorResponse(
+                HttpStatus.BAD_REQUEST,
+                ex.getMessage(),
+                request.getRequestURI(),
+                null
+        );
+
+        return ResponseEntity.badRequest().body(error);
+}
 
 }

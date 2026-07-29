@@ -9,6 +9,7 @@ import com.ats.prompt_service.repository.PromptRepository;
 import com.ats.prompt_service.service.PromptService;
 import com.ats.prompt_service.dto.response.PromptPageResponse;
 import com.ats.prompt_service.dto.response.PromptResponse;
+import com.ats.prompt_service.exception.UnsupportedAttachmentTypeException;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -42,6 +43,17 @@ public class PromptServiceImpl implements PromptService {
     private final PromptRepository promptRepository;
     private final Validator validator;
     private final CloudinaryService cloudinaryService;
+    private static final java.util.Set<String> SUPPORTED_ATTACHMENT_TYPES = java.util.Set.of(
+            "image/jpeg",
+            "image/png",
+            "image/gif",
+            "image/webp",
+            "application/pdf",
+            "text/plain",
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document" // .docx
+    );
+
 
     // Constructor Injection
     public PromptServiceImpl(
@@ -210,7 +222,14 @@ public class PromptServiceImpl implements PromptService {
                     "Attachment file cannot be empty."
             );
         }
-        
+
+        String contentType = file.getContentType();
+        if (contentType == null || !SUPPORTED_ATTACHMENT_TYPES.contains(contentType)) {
+            throw new UnsupportedAttachmentTypeException(
+                    "Unsupported attachment type: " + contentType
+            );
+        }
+
         Prompt prompt = promptRepository.findById(id)
                 .orElseThrow(() ->
                         new PromptNotFoundException(
@@ -218,7 +237,6 @@ public class PromptServiceImpl implements PromptService {
                         ));
 
         try {
-
             Map<?, ?> uploadResult = cloudinaryService.uploadFile(file);
 
             prompt.setAttachmentUrl(
@@ -232,12 +250,10 @@ public class PromptServiceImpl implements PromptService {
             return promptRepository.save(prompt);
 
         } catch (IOException ex) {
-
             throw new AttachmentUploadException(
                     "Failed to upload attachment.",
                     ex
             );
-
         }
     }
     

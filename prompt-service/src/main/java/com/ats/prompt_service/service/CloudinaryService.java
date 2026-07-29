@@ -28,7 +28,7 @@ public class CloudinaryService {
 
         return cloudinary.uploader().upload(
                 file.getBytes(),
-                ObjectUtils.emptyMap()
+                ObjectUtils.asMap("resource_type", "auto")
         );
     }
 
