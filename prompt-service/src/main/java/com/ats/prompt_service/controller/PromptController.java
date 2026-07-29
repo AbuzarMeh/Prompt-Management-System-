@@ -131,21 +131,38 @@ public class PromptController {
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping
-    @Operation(summary = "List prompts", description = "Returns all prompts or filters by tag and optional limit.")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Prompt list", content = @Content(schema = @Schema(implementation = Prompt.class)))
-    })
-    public ResponseEntity<List<Prompt>> getPrompts(
-            @RequestParam(required = false) String tag,
-            @RequestParam(required = false) Integer limit) {
+        @GetMapping
+        @Operation(summary = "List prompts", description = "Returns prompts, either as a flat list (legacy `limit`) or as a paginated page (`page`/`size`/`sortBy`/`direction`).")
+        @ApiResponses({
+                @ApiResponse(responseCode = "200", description = "Prompt list")
+        })
+        public ResponseEntity<?> getPrompts(
+                        @RequestParam(required = false) String tag,
+                        @RequestParam(required = false) Integer limit,
+                        @RequestParam(required = false) Integer page,
+                        @RequestParam(required = false) Integer size,
+                        @RequestParam(required = false) String sortBy,
+                        @RequestParam(required = false) String direction) {
 
-        if (tag == null && limit == null) {
-            return ResponseEntity.ok(promptService.getAllPrompts());
+                // Legacy week-1 behavior, preserved exactly: only triggered if a caller
+                // explicitly passes `limit`.
+                if (limit != null) {
+                        if (tag == null) {
+                        return ResponseEntity.ok(promptService.getAllPrompts());
+                        }
+                        return ResponseEntity.ok(promptService.getPrompts(tag, limit));
+                }
+
+                // New Part 5 behavior: sensible defaults per the PDF.
+                int pageNum = (page != null) ? page : 0;
+                int pageSize = (size != null) ? size : 10;
+                String sortField = (sortBy != null) ? sortBy : "createdAt";
+                String sortDirection = (direction != null) ? direction : "asc";
+
+                return ResponseEntity.ok(
+                        promptService.getPromptsPaginated(tag, pageNum, pageSize, sortField, sortDirection)
+                );
         }
-
-        return ResponseEntity.ok(promptService.getPrompts(tag, limit));
-    }
 
     @GetMapping("/{id}/exists")
     @Operation(summary = "Check prompt existence", description = "Returns whether a prompt exists for the supplied UUID.")

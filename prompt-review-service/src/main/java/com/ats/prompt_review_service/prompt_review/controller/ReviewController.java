@@ -4,6 +4,10 @@ import com.ats.prompt_review_service.prompt_review.dto.request.CreateReviewReque
 import com.ats.prompt_review_service.prompt_review.dto.response.ReviewSummaryResponse;
 import com.ats.prompt_review_service.prompt_review.entity.Review;
 import com.ats.prompt_review_service.prompt_review.service.ReviewService;
+import com.ats.prompt_review_service.prompt_review.service.ReviewDigestService;
+import com.ats.prompt_review_service.prompt_review.dto.response.ReviewDigestResponse;
+import com.ats.prompt_review_service.prompt_review.dto.response.ReviewPageResponse;
+
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -17,9 +21,15 @@ import java.util.UUID;
 public class ReviewController {
 
     private final ReviewService reviewService;
+    private final ReviewDigestService reviewDigestService;
 
-    public ReviewController(ReviewService reviewService) {
+
+    public ReviewController(
+            ReviewService reviewService,
+            ReviewDigestService reviewDigestService) {
+
         this.reviewService = reviewService;
+        this.reviewDigestService = reviewDigestService;
     }
 
     @PostMapping
@@ -32,11 +42,20 @@ public class ReviewController {
     }
 
     @GetMapping
-    public ResponseEntity<List<Review>> getReviews(
-            @RequestParam(required = false) UUID promptId) {
+    public ResponseEntity<ReviewPageResponse> getReviews(
+            @RequestParam(required = false) UUID promptId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String direction) {
+
+        int pageNum = (page != null) ? page : 0;
+        int pageSize = (size != null) ? size : 10;
+        String sortField = (sortBy != null) ? sortBy : "reviewedAt";
+        String sortDirection = (direction != null) ? direction : "asc";
 
         return ResponseEntity.ok(
-                reviewService.getAllReviews(promptId)
+                reviewService.getReviewsPaginated(promptId, pageNum, pageSize, sortField, sortDirection)
         );
     }
 
@@ -56,5 +75,18 @@ public class ReviewController {
         return ResponseEntity.ok(
                 reviewService.getReviewSummary(promptId)
         );
+    }
+
+    @GetMapping("/digest/latest")
+    public ResponseEntity<ReviewDigestResponse> getLatestDigest() {
+
+        ReviewDigestResponse digest =
+                reviewDigestService.getLatestDigest();
+
+        if (digest == null) {
+            return ResponseEntity.noContent().build();
+        }
+
+        return ResponseEntity.ok(digest);
     }
 }

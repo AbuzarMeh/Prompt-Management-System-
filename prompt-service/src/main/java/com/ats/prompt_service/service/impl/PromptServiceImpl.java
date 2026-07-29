@@ -7,6 +7,15 @@ import com.ats.prompt_service.exception.EmptyAttachmentException;
 import com.ats.prompt_service.entity.Prompt;
 import com.ats.prompt_service.repository.PromptRepository;
 import com.ats.prompt_service.service.PromptService;
+import com.ats.prompt_service.dto.response.PromptPageResponse;
+import com.ats.prompt_service.dto.response.PromptResponse;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import java.util.stream.Collectors;
+
 import java.util.List;
 import java.util.UUID;
 import java.util.Map;
@@ -268,5 +277,45 @@ public class PromptServiceImpl implements PromptService {
             );
 
         }
+    }
+
+    @Override
+    public PromptPageResponse getPromptsPaginated(
+            String tag, int page, int size, String sortBy, String direction) {
+
+        // Translate the plain-text direction param into Spring's typed enum.
+        Sort.Direction sortDirection = "desc".equalsIgnoreCase(direction)
+                ? Sort.Direction.DESC
+                : Sort.Direction.ASC;
+
+        Sort sort = Sort.by(sortDirection, sortBy);
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        Page<Prompt> promptPage = (tag != null && !tag.isBlank())
+                ? promptRepository.findByTagsContainingIgnoreCase(tag, pageable)
+                : promptRepository.findAll(pageable);
+
+        List<PromptResponse> content = promptPage.getContent().stream()
+                .map(p -> PromptResponse.builder()
+                        .id(p.getId())
+                        .name(p.getName())
+                        .description(p.getDescription())
+                        .content(p.getContent())
+                        .tags(p.getTags())
+                        .modelTarget(p.getModelTarget())
+                        .attachmentUrl(p.getAttachmentUrl())
+                        .attachmentPublicId(p.getAttachmentPublicId())
+                        .createdAt(p.getCreatedAt())
+                        .updatedAt(p.getUpdatedAt())
+                        .build())
+                .collect(Collectors.toList());
+
+        return PromptPageResponse.builder()
+                .content(content)
+                .totalElements(promptPage.getTotalElements())
+                .totalPages(promptPage.getTotalPages())
+                .currentPage(promptPage.getNumber())
+                .pageSize(promptPage.getSize())
+                .build();
     }
 }

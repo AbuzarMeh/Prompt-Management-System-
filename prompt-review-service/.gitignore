@@ -3,3 +3,6 @@ target/
 reviews/*.json
 !reviews/.gitkeep
 .env
+
+# Runtime generated files
+notifications.log
