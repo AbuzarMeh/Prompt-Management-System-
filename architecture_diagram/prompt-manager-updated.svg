@@ -1,0 +1,125 @@
+<svg width="1040" height="620" viewBox="0 0 1040 620" xmlns="http://www.w3.org/2000/svg" role="img">
+<title>Prompt Management System architecture</title>
+<desc>React frontend calls prompt-service and prompt-review-service directly over JWT-authenticated HTTP. prompt-service owns SQLite storage, a Redis cache on the single-prompt lookup, and Cloudinary attachment storage. prompt-review-service owns JSON file storage, a scheduled digest job, and an async notification task, and calls prompt-service's cached endpoint to validate and snapshot prompts on review creation.</desc>
+<defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#8a8378" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+</defs>
+
+<rect width="1040" height="620" fill="#ffffff"/>
+
+<!-- Frontend -->
+<g>
+  <rect x="60" y="40" width="220" height="70" rx="12" fill="#eaf4ff" stroke="#7fb3e0" stroke-width="1.2"/>
+  <text x="170" y="68" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#12314d">React frontend</text>
+  <text x="170" y="88" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#3d6a8f">Vite · localhost:5173</text>
+</g>
+
+<!-- prompt-service container -->
+<rect x="60" y="170" width="430" height="410" rx="18" fill="#fff8ef" stroke="#e8a26b" stroke-width="1.2"/>
+<text x="84" y="200" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#7a4419">prompt-service</text>
+<text x="84" y="218" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#a66a34">localhost:8000</text>
+
+<g>
+  <rect x="86" y="236" width="180" height="52" rx="10" fill="#fff4ea" stroke="#e8a26b" stroke-width="1"/>
+  <text x="176" y="258" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#7a4419">POST /api/auth/login</text>
+  <text x="176" y="276" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#a66a34">issues JWT</text>
+</g>
+
+<g>
+  <rect x="286" y="236" width="180" height="52" rx="10" fill="#fff4ea" stroke="#e8a26b" stroke-width="1"/>
+  <text x="376" y="258" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#7a4419">/api/prompts</text>
+  <text x="376" y="276" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#a66a34">CRUD + pagination</text>
+</g>
+
+<line x1="176" y1="288" x2="176" y2="330" stroke="#c98a4e" stroke-width="1.3" marker-end="url(#arrow)"/>
+<line x1="376" y1="288" x2="376" y2="330" stroke="#c98a4e" stroke-width="1.3" marker-end="url(#arrow)"/>
+
+<g>
+  <rect x="86" y="332" width="180" height="52" rx="10" fill="#fdf6e3" stroke="#e0c26b" stroke-width="1"/>
+  <text x="176" y="354" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#6b5416">Spring Cache</text>
+  <text x="176" y="372" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#8f7327">Redis</text>
+</g>
+
+<g>
+  <rect x="286" y="332" width="180" height="52" rx="10" fill="#fdf6e3" stroke="#e0c26b" stroke-width="1"/>
+  <text x="376" y="354" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#6b5416">SQLite</text>
+  <text x="376" y="372" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#8f7327">prompt_manager.db</text>
+</g>
+
+<line x1="176" y1="384" x2="176" y2="420" stroke="#c9a94e" stroke-width="1.3" marker-end="url(#arrow)"/>
+<text x="200" y="406" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#8f7327">on miss</text>
+
+<line x1="266" y1="358" x2="284" y2="358" stroke="#c98a4e" stroke-width="1.3" marker-end="url(#arrow)"/>
+
+<g>
+  <rect x="86" y="428" width="380" height="60" rx="10" fill="#fdf6e3" stroke="#e0c26b" stroke-width="1"/>
+  <text x="276" y="452" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#6b5416">Attachment upload / delete</text>
+  <text x="276" y="472" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#8f7327">POST · DELETE /api/prompts/{id}/attachment</text>
+</g>
+
+<line x1="276" y1="488" x2="276" y2="524" stroke="#c98a4e" stroke-width="1.3" marker-end="url(#arrow)"/>
+
+<g>
+  <rect x="146" y="530" width="260" height="40" rx="10" fill="#fff4ea" stroke="#e8a26b" stroke-width="1"/>
+  <text x="276" y="555" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#7a4419">Cloudinary</text>
+</g>
+
+<!-- prompt-review-service container -->
+<rect x="550" y="170" width="430" height="410" rx="18" fill="#eaf6f0" stroke="#7fc9a0" stroke-width="1.2"/>
+<text x="574" y="200" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#1c5c3a">prompt-review-service</text>
+<text x="574" y="218" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#3a8a5f">localhost:8001</text>
+
+<g>
+  <rect x="576" y="236" width="380" height="52" rx="10" fill="#e6f6ee" stroke="#7fc9a0" stroke-width="1"/>
+  <text x="766" y="258" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#1c5c3a">/api/reviews</text>
+  <text x="766" y="276" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#3a8a5f">CRUD + pagination</text>
+</g>
+
+<line x1="666" y1="288" x2="666" y2="330" stroke="#4fa878" stroke-width="1.3" marker-end="url(#arrow)"/>
+<line x1="866" y1="288" x2="866" y2="330" stroke="#4fa878" stroke-width="1.3" marker-end="url(#arrow)"/>
+
+<g>
+  <rect x="576" y="332" width="180" height="60" rx="10" fill="#eaf6f0" stroke="#7fc9a0" stroke-width="1"/>
+  <text x="666" y="356" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#1c5c3a">@Scheduled digest</text>
+  <text x="666" y="374" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#3a8a5f">/reviews/digest/latest</text>
+</g>
+
+<g>
+  <rect x="776" y="332" width="180" height="60" rx="10" fill="#eaf6f0" stroke="#7fc9a0" stroke-width="1"/>
+  <text x="866" y="356" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#1c5c3a">@Async notification</text>
+  <text x="866" y="374" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#3a8a5f">notifications.log</text>
+</g>
+
+<line x1="666" y1="392" x2="666" y2="428" stroke="#4fa878" stroke-width="1.3" marker-end="url(#arrow)"/>
+<line x1="866" y1="392" x2="866" y2="428" stroke="#4fa878" stroke-width="1.3" marker-end="url(#arrow)"/>
+
+<g>
+  <rect x="636" y="434" width="260" height="46" rx="10" fill="#eaf6f0" stroke="#7fc9a0" stroke-width="1"/>
+  <text x="766" y="462" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#1c5c3a">JSON file storage</text>
+</g>
+
+<!-- cross-service call -->
+<path d="M576 358 L510 358 L510 258 L466 258" fill="none" stroke="#c98a4e" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+<text x="472" y="228" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5a5850">validates + snapshots</text>
+<text x="472" y="242" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5a5850">(hits the cache)</text>
+
+<!-- Frontend to both services -->
+<path d="M170 110 L170 150 L376 150 L376 234" fill="none" stroke="#5590c4" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M280 75 L920 75 L920 150 L766 150 L766 234" fill="none" stroke="#5590c4" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="548" y="66" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#3d6a8f">Bearer JWT on every request</text>
+
+<!-- Legend -->
+<g>
+  <rect x="60" y="590" width="14" height="14" rx="3" fill="#fff4ea" stroke="#e8a26b"/>
+  <text x="80" y="601" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5a5850">prompt-service</text>
+  <rect x="200" y="590" width="14" height="14" rx="3" fill="#eaf6f0" stroke="#7fc9a0"/>
+  <text x="220" y="601" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5a5850">prompt-review-service</text>
+  <line x1="380" y1="597" x2="410" y2="597" stroke="#5590c4" stroke-width="1.4"/>
+  <text x="416" y="601" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5a5850">frontend request</text>
+  <line x1="540" y1="597" x2="558" y2="597" stroke="#c98a4e" stroke-width="1.4" stroke-dasharray="5 4"/>
+  <text x="564" y="601" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#5a5850">internal service-to-service call</text>
+</g>
+
+</svg>
