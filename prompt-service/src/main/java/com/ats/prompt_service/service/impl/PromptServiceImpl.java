@@ -1,41 +1,39 @@
 package com.ats.prompt_service.service.impl;
 
-import com.ats.prompt_service.dto.request.CreatePromptRequest;
-import com.ats.prompt_service.dto.request.UpdatePromptRequest;
-import com.ats.prompt_service.exception.PromptNotFoundException;
-import com.ats.prompt_service.exception.EmptyAttachmentException;
-import com.ats.prompt_service.entity.Prompt;
-import com.ats.prompt_service.repository.PromptRepository;
-import com.ats.prompt_service.service.PromptService;
-import com.ats.prompt_service.dto.response.PromptPageResponse;
-import com.ats.prompt_service.dto.response.PromptResponse;
-import com.ats.prompt_service.exception.UnsupportedAttachmentTypeException;
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.CachePut;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import java.util.stream.Collectors;
-
-import java.util.List;
-import java.util.UUID;
-import java.util.Map;
-import java.util.function.Consumer;
 import org.springframework.stereotype.Service;
-import jakarta.validation.ConstraintViolation;
-import com.ats.prompt_service.service.CloudinaryService;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.CachePut;
-import org.springframework.cache.annotation.CacheEvict;
 
-import jakarta.validation.Validator;
-import com.ats.prompt_service.exception.ValidationException;
-import com.ats.prompt_service.exception.AttachmentUploadException;
-import org.springframework.web.multipart.MultipartFile;
+import com.ats.prompt_service.dto.request.CreatePromptRequest;
+import com.ats.prompt_service.dto.request.UpdatePromptRequest;
+import com.ats.prompt_service.dto.response.PromptPageResponse;
+import com.ats.prompt_service.dto.response.PromptResponse;
+import com.ats.prompt_service.entity.Prompt;
 import com.ats.prompt_service.exception.AttachmentDeleteException;
+import com.ats.prompt_service.exception.AttachmentUploadException;
+import com.ats.prompt_service.exception.EmptyAttachmentException;
+import com.ats.prompt_service.exception.PromptNotFoundException;
+import com.ats.prompt_service.exception.UnsupportedAttachmentTypeException;
+import com.ats.prompt_service.exception.ValidationException;
+import com.ats.prompt_service.repository.PromptRepository;
+import com.ats.prompt_service.service.CloudinaryService;
+import com.ats.prompt_service.service.PromptService;
 
-import java.io.IOException;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validator;
 
 @Service
 public class PromptServiceImpl implements PromptService {
@@ -215,6 +213,7 @@ public class PromptServiceImpl implements PromptService {
     }
 
     @Override
+    @CachePut(value = "prompts", key = "#id")
     public Prompt uploadAttachment(UUID id, MultipartFile file) {
 
         if (file == null || file.isEmpty()) {
@@ -258,6 +257,7 @@ public class PromptServiceImpl implements PromptService {
     }
     
     @Override
+    @CachePut(value = "prompts", key = "#id")reddis
     public Prompt deleteAttachment(UUID id) {
 
         Prompt prompt = promptRepository.findById(id)
