@@ -31,6 +31,7 @@ import com.ats.prompt_service.exception.ValidationException;
 import com.ats.prompt_service.repository.PromptRepository;
 import com.ats.prompt_service.service.CloudinaryService;
 import com.ats.prompt_service.service.PromptService;
+import com.ats.prompt_service.exception.AttachmentNotFoundException;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
@@ -257,7 +258,7 @@ public class PromptServiceImpl implements PromptService {
     }
     
     @Override
-    @CachePut(value = "prompts", key = "#id")reddis
+    @CachePut(value = "prompts", key = "#id")
     public Prompt deleteAttachment(UUID id) {
 
         Prompt prompt = promptRepository.findById(id)
@@ -266,12 +267,8 @@ public class PromptServiceImpl implements PromptService {
                                 "Prompt not found with id: " + id
                         ));
 
-        if (prompt.getAttachmentPublicId() == null
-                || prompt.getAttachmentPublicId().isBlank()) {
-
-            throw new AttachmentDeleteException(
-                    "Prompt does not have an attachment."
-            );
+        if (prompt.getAttachmentPublicId() == null || prompt.getAttachmentPublicId().isBlank()) {
+            throw new AttachmentNotFoundException("Prompt does not have an attachment.");
         }
 
         try {
