@@ -1,21 +1,28 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.security.jwt_verifier import verify_jwt
 from app.services.data_collector import fetch_prompts_dataframe, fetch_reviews_dataframe
-from app.services.analytics_engine import compute_overview
+from app.services.analytics_engine import compute_overview, compute_trends
 
 router = APIRouter(prefix="/api/analytics", dependencies=[Depends(verify_jwt)])
 
 
 @router.get("/overview")
 async def get_overview():
-    """
-    NOTE: live-fetches on every request for now (Part 4 built ahead of
-    Part 5's scheduled snapshot, deliberately — see conversation). Will
-    be refactored to read from the cached snapshot once the scheduler
-    exists, rather than hitting prompt-service/review-service on every call.
-    """
+    prompts_df = await fetch_prompts_dataframe()
+    reviews_df = await fetch_reviews_dataframe()
+    return compute_overview(prompts_df, reviews_df)
+
+
+@router.get("/trends")
+async def get_trends(
+    interval: str = Query(default="day"),
+    days: int = Query(default=30, gt=0),
+):
     prompts_df = await fetch_prompts_dataframe()
     reviews_df = await fetch_reviews_dataframe()
 
-    return compute_overview(prompts_df, reviews_df)
+    try:
+        return compute_trends(prompts_df, reviews_df, interval, days)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
