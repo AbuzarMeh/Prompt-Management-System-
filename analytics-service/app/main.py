@@ -9,6 +9,7 @@ from app.services.data_collector import fetch_prompts_dataframe, fetch_reviews_d
 from app.config import settings
 from app.schemas.error import ErrorResponse
 from app.security.jwt_verifier import JWTAuthError, verify_jwt
+from app.routers.analytics import router as analytics_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -19,7 +20,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="analytics-service", lifespan=lifespan)
-
+app.include_router(analytics_router)
 
 @app.exception_handler(JWTAuthError)
 async def jwt_auth_error_handler(request: Request, exc: JWTAuthError):
