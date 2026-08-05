@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request, Depends
 from fastapi.responses import JSONResponse
 
 from app.services.auth_client import login_at_startup, auth_client
+from app.services.data_collector import fetch_prompts_dataframe, fetch_reviews_dataframe
 from app.config import settings
 from app.schemas.error import ErrorResponse
 from app.security.jwt_verifier import JWTAuthError, verify_jwt
@@ -62,3 +63,18 @@ def ping():
 def debug_token():
     token = auth_client.get_token()
     return {"has_token": token is not None, "token_preview": token[:15] + "..." if token else None}
+
+# TEMPORARY — throwaway debug route to confirm paginated data collection
+# works end-to-end against both live services. Remove once Part 4's real
+# endpoints exist and actually consume these DataFrames.
+@app.get("/api/analytics/debug-collect", dependencies=[Depends(verify_jwt)])
+async def debug_collect():
+    prompts_df = await fetch_prompts_dataframe()
+    reviews_df = await fetch_reviews_dataframe()
+
+    return {
+        "prompt_count": len(prompts_df),
+        "review_count": len(reviews_df),
+        "prompt_columns": list(prompts_df.columns) if not prompts_df.empty else [],
+        "review_columns": list(reviews_df.columns) if not reviews_df.empty else [],
+    }
