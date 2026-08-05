@@ -1,13 +1,23 @@
+from contextlib import asynccontextmanager
 from datetime import datetime
 
 from fastapi import FastAPI, Request, Depends
 from fastapi.responses import JSONResponse
 
+from app.services.auth_client import login_at_startup, auth_client
 from app.config import settings
 from app.schemas.error import ErrorResponse
 from app.security.jwt_verifier import JWTAuthError, verify_jwt
 
-app = FastAPI(title="analytics-service")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup
+    await login_at_startup()
+    yield
+    # Shutdown — nothing to clean up yet
+
+
+app = FastAPI(title="analytics-service", lifespan=lifespan)
 
 
 @app.exception_handler(JWTAuthError)
@@ -43,3 +53,12 @@ def health_check():
 @app.get("/api/analytics/ping", dependencies=[Depends(verify_jwt)])
 def ping():
     return {"pong": True}
+
+
+# TEMPORARY — throwaway debug route to confirm analytics-service's own
+# login to prompt-service succeeded at startup. Remove once Part 3's
+# data collection code actually exercises this token for real.
+@app.get("/api/analytics/debug-token", dependencies=[Depends(verify_jwt)])
+def debug_token():
+    token = auth_client.get_token()
+    return {"has_token": token is not None, "token_preview": token[:15] + "..." if token else None}
