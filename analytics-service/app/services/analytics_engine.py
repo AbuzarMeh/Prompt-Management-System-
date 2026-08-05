@@ -128,3 +128,69 @@ def compute_trends(
         "days": days,
         "buckets": buckets,
     }
+
+def compute_tags(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> dict:
+    """
+    GET /api/analytics/tags — per tag: prompt count and average review
+    score across those prompts, sorted by average score descending.
+
+    Design decisions (confirmed in conversation):
+    - All prompts carrying a tag are counted, regardless of whether
+      they have reviews — a tag with prompts but no reviews is still
+      meaningful (used but unreviewed), not something to hide.
+    - Tags whose prompts have no reviews show averageScore: null,
+      not 0 — returning 0 would imply a bad score rather than
+      "no data yet," which is actively misleading.
+    - tags field is a comma-separated string per prompt (confirmed from
+      PromptResponse.java), so we split+explode before grouping.
+    """
+    if prompts_df.empty:
+        return {"tags": []}
+
+    # Split comma-separated tags string into individual tags,
+    # one row per tag per prompt — so a prompt with "writing, gpt4"
+    # becomes two rows, one for "writing" and one for "gpt4".
+    exploded = (
+        prompts_df[["id", "tags"]]
+        .copy()
+        .assign(tag=prompts_df["tags"].str.split(","))
+        .explode("tag")
+    )
+    exploded["tag"] = exploded["tag"].str.strip()
+    exploded = exploded[exploded["tag"].notna() & (exploded["tag"] != "")]
+
+    # Count prompts per tag — before joining reviews, so prompts
+    # with no reviews are still counted.
+    prompt_counts = exploded.groupby("tag")["id"].nunique().rename("promptCount")
+
+    # Join to reviews to compute average score per tag.
+    # Left join on prompt id so tags with no reviews are preserved
+    # (their score rows will be NaN after the join).
+    if not reviews_df.empty:
+        merged = exploded.merge(
+            reviews_df[["promptId", "score"]],
+            left_on="id",
+            right_on="promptId",
+            how="left",
+        )
+        avg_scores = merged.groupby("tag")["score"].mean().rename("averageScore")
+    else:
+        avg_scores = pd.Series(dtype="float64", name="averageScore")
+
+    result = pd.concat([prompt_counts, avg_scores], axis=1)
+    result["averageScore"] = result["averageScore"].round(2)
+
+    # Sort by averageScore descending — NaN (no reviews) sorts last
+    # naturally in pandas with na_position="last".
+    result = result.sort_values("averageScore", ascending=False, na_position="last")
+
+    tags_list = [
+        {
+            "tag": tag,
+            "promptCount": int(row["promptCount"]),
+            "averageScore": None if pd.isna(row["averageScore"]) else float(row["averageScore"]),
+        }
+        for tag, row in result.iterrows()
+    ]
+
+    return {"tags": tags_list}
