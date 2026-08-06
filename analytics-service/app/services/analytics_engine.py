@@ -194,3 +194,93 @@ def compute_tags(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> dict:
     ]
 
     return {"tags": tags_list}
+
+def compute_leaderboard(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> dict:
+    """
+    GET /api/analytics/leaderboard — top 5 reviewers by review count,
+    top and bottom 5 prompts by average score (only prompts with at
+    least 2 reviews considered — threshold stated explicitly in the
+    response per spec requirement, not buried in docs).
+
+    Design decisions (confirmed in conversation):
+    - minReviewsThreshold: 2 is included in the response body itself,
+      not just documentation — the spec explicitly requires this to
+      prevent a single 5-star review making a prompt look like the best.
+    - If fewer than 5 prompts meet the threshold, we return however
+      many do — not padded, not an error.
+    - If ≤5 prompts meet the threshold, top and bottom lists may
+      overlap (same prompt in both) — honest, not a bug.
+    - Prompt id included alongside name so a frontend can link to it.
+    - Ties in reviewer count broken by DataFrame order (first occurrence
+      wins) — deterministic, acceptable for a demo leaderboard.
+    """
+    MIN_REVIEWS = 2
+
+    # --- Top reviewers ---
+    if reviews_df.empty:
+        top_reviewers = []
+    else:
+        reviewer_counts = (
+            reviews_df.groupby("reviewerName")["id"]
+            .count()
+            .rename("reviewCount")
+            .reset_index()
+            .sort_values("reviewCount", ascending=False)
+            .head(5)
+        )
+        top_reviewers = [
+            {
+                "reviewerName": row["reviewerName"],
+                "reviewCount": int(row["reviewCount"]),
+            }
+            for _, row in reviewer_counts.iterrows()
+        ]
+
+    # --- Top and bottom prompts by average score (≥ MIN_REVIEWS only) ---
+    if reviews_df.empty or prompts_df.empty:
+        top_prompts = []
+        bottom_prompts = []
+    else:
+        # Aggregate reviews per prompt: average score + review count
+        prompt_stats = (
+            reviews_df.groupby("promptId")
+            .agg(averageScore=("score", "mean"), reviewCount=("score", "count"))
+            .reset_index()
+        )
+
+        # Apply threshold — prompts with fewer than MIN_REVIEWS excluded
+        qualified = prompt_stats[prompt_stats["reviewCount"] >= MIN_REVIEWS].copy()
+        qualified["averageScore"] = qualified["averageScore"].round(2)
+
+        # Join to prompts to get name alongside id
+        qualified = qualified.merge(
+            prompts_df[["id", "name"]],
+            left_on="promptId",
+            right_on="id",
+            how="left",
+        )
+
+        def format_prompt_rows(df: pd.DataFrame) -> list[dict]:
+            return [
+                {
+                    "id": row["promptId"],
+                    "name": row["name"],
+                    "averageScore": float(row["averageScore"]),
+                    "reviewCount": int(row["reviewCount"]),
+                }
+                for _, row in df.iterrows()
+            ]
+
+        top_prompts = format_prompt_rows(
+            qualified.sort_values("averageScore", ascending=False).head(5)
+        )
+        bottom_prompts = format_prompt_rows(
+            qualified.sort_values("averageScore", ascending=True).head(5)
+        )
+
+    return {
+        "minReviewsThreshold": MIN_REVIEWS,
+        "topReviewers": top_reviewers,
+        "topPrompts": top_prompts,
+        "bottomPrompts": bottom_prompts,
+    }

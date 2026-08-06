@@ -2,7 +2,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.security.jwt_verifier import verify_jwt
 from app.services.data_collector import fetch_prompts_dataframe, fetch_reviews_dataframe
-from app.services.analytics_engine import compute_overview, compute_trends, compute_tags
+from app.services.analytics_engine import (
+    compute_overview,
+    compute_trends,
+    compute_tags,
+    compute_leaderboard,
+)
 
 router = APIRouter(prefix="/api/analytics", dependencies=[Depends(verify_jwt)])
 
@@ -33,3 +38,10 @@ async def get_tags():
     prompts_df = await fetch_prompts_dataframe()
     reviews_df = await fetch_reviews_dataframe()
     return compute_tags(prompts_df, reviews_df)
+
+
+@router.get("/leaderboard")
+async def get_leaderboard():
+    prompts_df = await fetch_prompts_dataframe()
+    reviews_df = await fetch_reviews_dataframe()
+    return compute_leaderboard(prompts_df, reviews_df)
