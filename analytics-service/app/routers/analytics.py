@@ -7,6 +7,7 @@ from app.services.analytics_engine import (
     compute_trends,
     compute_tags,
     compute_leaderboard,
+    compute_correlation,
 )
 
 router = APIRouter(prefix="/api/analytics", dependencies=[Depends(verify_jwt)])
@@ -45,3 +46,10 @@ async def get_leaderboard():
     prompts_df = await fetch_prompts_dataframe()
     reviews_df = await fetch_reviews_dataframe()
     return compute_leaderboard(prompts_df, reviews_df)
+
+
+@router.get("/correlation")
+async def get_correlation():
+    prompts_df = await fetch_prompts_dataframe()
+    reviews_df = await fetch_reviews_dataframe()
+    return compute_correlation(prompts_df, reviews_df)

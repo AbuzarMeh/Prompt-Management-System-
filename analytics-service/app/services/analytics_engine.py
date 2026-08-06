@@ -284,3 +284,93 @@ def compute_leaderboard(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> d
         "topPrompts": top_prompts,
         "bottomPrompts": bottom_prompts,
     }
+
+def compute_correlation(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> dict:
+    """
+    GET /api/analytics/correlation — Pearson correlation between prompt
+    content length (character count) and that prompt's average review score.
+
+    Design decisions (confirmed in conversation):
+    - Sample unit is per-prompt (one data point per prompt), not per-review.
+      Average score per prompt is computed first, then paired with content length.
+    - Prompts with zero reviews are excluded — can't correlate a missing score.
+    - Floor of 3 data points: below this, Pearson correlation is mathematically
+      meaningless (2 points always produce ±1.0 regardless of real relationship),
+      so we return null rather than a misleading precise-looking number.
+    - Caveat is always present in the response regardless of sample size or
+      coefficient value — the spec explicitly requires this as data science
+      content, not decoration.
+    """
+    MIN_SAMPLE_SIZE = 3
+
+    CAVEAT = (
+        "Correlation is not causation — a positive or negative coefficient does "
+        "not mean prompt length drives review scores. With a small sample size "
+        "(generally under 30), this number is likely noise and should not be used "
+        "to draw conclusions. Always consider the sample size alongside the "
+        "coefficient before acting on this finding."
+    )
+
+    if prompts_df.empty or reviews_df.empty:
+        return {
+            "pearsonCorrelation": None,
+            "sampleSize": 0,
+            "caveat": CAVEAT,
+        }
+
+    # Compute average score per prompt
+    avg_scores = (
+        reviews_df.groupby("promptId")["score"]
+        .mean()
+        .rename("averageScore")
+        .reset_index()
+    )
+
+    # Compute content length per prompt
+    prompts_with_length = prompts_df[["id", "content"]].copy()
+    prompts_with_length["contentLength"] = prompts_with_length["content"].str.len()
+
+    # Join — only prompts with at least one review survive (inner join)
+    merged = avg_scores.merge(
+        prompts_with_length[["id", "contentLength"]],
+        left_on="promptId",
+        right_on="id",
+        how="inner",
+    )
+
+    sample_size = len(merged)
+
+    if sample_size < MIN_SAMPLE_SIZE:
+        return {
+            "pearsonCorrelation": None,
+            "sampleSize": sample_size,
+            "caveat": (
+                f"Sample size ({sample_size}) is below the minimum threshold "
+                f"({MIN_SAMPLE_SIZE}) required to compute a meaningful correlation. "
+                f"With fewer than {MIN_SAMPLE_SIZE} data points, Pearson correlation "
+                f"is mathematically unreliable regardless of what value it produces. "
+                + CAVEAT
+            ),
+        }
+
+    # pandas .corr() computes Pearson by default
+    correlation = merged["contentLength"].corr(merged["averageScore"])
+
+    # corr() returns NaN if one Series has zero variance (all values identical)
+    # e.g. all prompts have the same score — mathematically undefined, not zero
+    if pd.isna(correlation):
+        return {
+            "pearsonCorrelation": None,
+            "sampleSize": sample_size,
+            "caveat": (
+                "Correlation could not be computed — one or both variables have "
+                "zero variance (e.g. all prompts received the same average score). "
+                + CAVEAT
+            ),
+        }
+
+    return {
+        "pearsonCorrelation": round(float(correlation), 4),
+        "sampleSize": sample_size,
+        "caveat": CAVEAT,
+    }
