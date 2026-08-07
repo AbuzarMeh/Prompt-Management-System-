@@ -1,7 +1,11 @@
 import pandas as pd
 
 
-def compute_overview(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> dict:
+def compute_overview(
+    prompts_df: pd.DataFrame,
+    reviews_df: pd.DataFrame,
+    last_refreshed_at=None,
+) -> dict:
     """
     GET /api/analytics/overview — total prompts, total reviews, overall
     average review score, count of prompts with an attachment, and the
@@ -44,7 +48,9 @@ def compute_overview(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> dict
         "overallAverageScore": overall_average_score,
         "promptsWithAttachment": prompts_with_attachment,
         "mostUsedTag": most_used_tag,
+        "lastRefreshedAt": last_refreshed_at.isoformat() if last_refreshed_at else None,
     }
+
 
 def compute_trends(
     prompts_df: pd.DataFrame,
@@ -129,6 +135,7 @@ def compute_trends(
         "buckets": buckets,
     }
 
+
 def compute_tags(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> dict:
     """
     GET /api/analytics/tags — per tag: prompt count and average review
@@ -147,9 +154,6 @@ def compute_tags(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> dict:
     if prompts_df.empty:
         return {"tags": []}
 
-    # Split comma-separated tags string into individual tags,
-    # one row per tag per prompt — so a prompt with "writing, gpt4"
-    # becomes two rows, one for "writing" and one for "gpt4".
     exploded = (
         prompts_df[["id", "tags"]]
         .copy()
@@ -159,13 +163,8 @@ def compute_tags(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> dict:
     exploded["tag"] = exploded["tag"].str.strip()
     exploded = exploded[exploded["tag"].notna() & (exploded["tag"] != "")]
 
-    # Count prompts per tag — before joining reviews, so prompts
-    # with no reviews are still counted.
     prompt_counts = exploded.groupby("tag")["id"].nunique().rename("promptCount")
 
-    # Join to reviews to compute average score per tag.
-    # Left join on prompt id so tags with no reviews are preserved
-    # (their score rows will be NaN after the join).
     if not reviews_df.empty:
         merged = exploded.merge(
             reviews_df[["promptId", "score"]],
@@ -180,8 +179,6 @@ def compute_tags(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> dict:
     result = pd.concat([prompt_counts, avg_scores], axis=1)
     result["averageScore"] = result["averageScore"].round(2)
 
-    # Sort by averageScore descending — NaN (no reviews) sorts last
-    # naturally in pandas with na_position="last".
     result = result.sort_values("averageScore", ascending=False, na_position="last")
 
     tags_list = [
@@ -194,6 +191,7 @@ def compute_tags(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> dict:
     ]
 
     return {"tags": tags_list}
+
 
 def compute_leaderboard(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> dict:
     """
@@ -216,7 +214,6 @@ def compute_leaderboard(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> d
     """
     MIN_REVIEWS = 2
 
-    # --- Top reviewers ---
     if reviews_df.empty:
         top_reviewers = []
     else:
@@ -236,23 +233,19 @@ def compute_leaderboard(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> d
             for _, row in reviewer_counts.iterrows()
         ]
 
-    # --- Top and bottom prompts by average score (≥ MIN_REVIEWS only) ---
     if reviews_df.empty or prompts_df.empty:
         top_prompts = []
         bottom_prompts = []
     else:
-        # Aggregate reviews per prompt: average score + review count
         prompt_stats = (
             reviews_df.groupby("promptId")
             .agg(averageScore=("score", "mean"), reviewCount=("score", "count"))
             .reset_index()
         )
 
-        # Apply threshold — prompts with fewer than MIN_REVIEWS excluded
         qualified = prompt_stats[prompt_stats["reviewCount"] >= MIN_REVIEWS].copy()
         qualified["averageScore"] = qualified["averageScore"].round(2)
 
-        # Join to prompts to get name alongside id
         qualified = qualified.merge(
             prompts_df[["id", "name"]],
             left_on="promptId",
@@ -284,6 +277,7 @@ def compute_leaderboard(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> d
         "topPrompts": top_prompts,
         "bottomPrompts": bottom_prompts,
     }
+
 
 def compute_correlation(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> dict:
     """
@@ -318,7 +312,6 @@ def compute_correlation(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> d
             "caveat": CAVEAT,
         }
 
-    # Compute average score per prompt
     avg_scores = (
         reviews_df.groupby("promptId")["score"]
         .mean()
@@ -326,11 +319,9 @@ def compute_correlation(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> d
         .reset_index()
     )
 
-    # Compute content length per prompt
     prompts_with_length = prompts_df[["id", "content"]].copy()
     prompts_with_length["contentLength"] = prompts_with_length["content"].str.len()
 
-    # Join — only prompts with at least one review survive (inner join)
     merged = avg_scores.merge(
         prompts_with_length[["id", "contentLength"]],
         left_on="promptId",
@@ -353,11 +344,8 @@ def compute_correlation(prompts_df: pd.DataFrame, reviews_df: pd.DataFrame) -> d
             ),
         }
 
-    # pandas .corr() computes Pearson by default
     correlation = merged["contentLength"].corr(merged["averageScore"])
 
-    # corr() returns NaN if one Series has zero variance (all values identical)
-    # e.g. all prompts have the same score — mathematically undefined, not zero
     if pd.isna(correlation):
         return {
             "pearsonCorrelation": None,

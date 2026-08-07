@@ -4,3 +4,4 @@ python-dotenv
 PyJWT
 httpx
 pandas
+apscheduler
