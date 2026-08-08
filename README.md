@@ -41,12 +41,19 @@ flowchart TB
         RSFiles[("JSON file storage<br/>/reviews/*.json")]
     end
 
+    subgraph AS["analytics-service · localhost:8002"]
+        ASApi["/api/analytics/*<br/>5 read-only endpoints"]
+        ASScheduler["APScheduler<br/>background refresh"]
+        ASSnapshot[("In-memory snapshot<br/>SnapshotStore")]
+    end
+
     Cloudinary[("Cloudinary<br/>attachment storage")]
 
     FE -- "Bearer JWT on every request" --> PSAuth
     FE -- "Bearer JWT on every request" --> PSApi
     FE -- "Bearer JWT on every request" --> RSApi
     FE -- "Bearer JWT on every request" --> RSDigest
+    FE -- "Bearer JWT on every request" --> ASApi
 
     PSApi --> PSCache --> PSDb
     PSApi -- "upload / delete attachment" --> Cloudinary
@@ -55,15 +62,21 @@ flowchart TB
     RSApi -- "GET /api/prompts/{id}<br/>(validates + snapshots, hits cache)" --> PSApi
     RSDigest --> RSFiles
     RSAsync --> RSFiles
+
+    ASScheduler -- "GET /api/prompts (paginated)" --> PSApi
+    ASScheduler -- "GET /api/reviews (paginated)" --> RSApi
+    ASScheduler --> ASSnapshot
+    ASApi --> ASSnapshot
 ```
 
-Both services remain fully independent — no shared database, no shared codebase, communication only over HTTP (same as Week 1). The frontend talks to both services directly; `prompt-review-service` also talks to `prompt-service` internally to validate a `promptId` and snapshot the prompt content whenever a review is created — this is the call that benefits from `prompt-service`'s caching layer, since it fires on every single review.
+All three services are fully independent — no shared database, no shared codebase, communication only over HTTP. `analytics-service` logs in once at startup using its own credentials (same login endpoint as the frontend, same shared JWT secret — see Known Limitations), pages through all prompts and reviews on a schedule, and stores the result in an in-memory snapshot that all five analytics endpoints read from.
 
-| Service | Port | Storage | Java / Spring Boot |
+| Service | Port | Storage | Stack |
 |---|---|---|---|
-| `prompt-service` | `8000` | SQLite (`prompt_manager.db`) + Redis cache | 21 / 3.1.0 |
-| `prompt-review-service` | `8001` | Flat JSON files (`/reviews/`) | 17 / 3.3.5 |
-| `frontend` | `5173` (dev) | — (calls both services directly) | React 19 / Vite |
+| `prompt-service` | `8000` | SQLite (`prompt_manager.db`) + Redis cache | Java 21 / Spring Boot 3.1.0 |
+| `prompt-review-service` | `8001` | Flat JSON files (`/reviews/`) | Java 17 / Spring Boot 3.3.5 |
+| `analytics-service` | `8002` | In-memory snapshot (no database) | Python 3.11+ / FastAPI |
+| `frontend` | `5173` (dev) | — (calls all three services directly) | React 19 / Vite |
 
 ---
 
@@ -141,6 +154,26 @@ cp frontend/.env.example frontend/.env
 
 > **`JWT_SECRET` must be the exact same value in both backend `.env` files** — this is what lets a token issued by `prompt-service` be trusted by `prompt-review-service` without either one storing a session.
 
+#### `analytics-service/.env`
+
+Copy `analytics-service/.env.example` and fill in your values:
+
+```bash
+cp analytics-service/.env.example analytics-service/.env
+```
+
+| Variable | Purpose |
+|---|---|
+| `ANALYTICS_SERVICE_PORT` | Port analytics-service runs on (default `8002`) |
+| `JWT_SECRET` | **Must be identical** to `prompt-service` and `prompt-review-service` — analytics-service verifies incoming tokens with the same key |
+| `PROMPT_SERVICE_URL` | Base URL for prompt-service (default `http://localhost:8000`) |
+| `REVIEW_SERVICE_URL` | Base URL for prompt-review-service (default `http://localhost:8001`) |
+| `ANALYTICS_SERVICE_USERNAME` / `ANALYTICS_SERVICE_PASSWORD` | Credentials analytics-service uses to log in and call the other two services — see Known Limitations |
+| `ANALYTICS_REFRESH_INTERVAL_SEC` | How often the background refresh recomputes the snapshot (default `300`) |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated origins allowed to call analytics-service (e.g. `http://localhost:5173`) |
+
+> **`JWT_SECRET` must be the exact same value across all three backend `.env` files.** analytics-service verifies tokens using PyJWT with the same base64-decoded key that the Java services use via JJWT's `Decoders.BASE64.decode()` — confirmed and matched during implementation.
+
 ### 4. Build
 
 ```bash
@@ -150,7 +183,23 @@ cd frontend && npm install && cd ..
 ```
 (On Windows, use `mvnw.cmd` instead of `./mvnw`.)
 
+```bash
+cd analytics-service && python -m venv venv
+```
+```powershell
+# Windows PowerShell
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+```bash
+# macOS / Linux
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
 ### 5. Run — start in this order
+
+`analytics-service` logs in to `prompt-service` at startup — so `prompt-service` must be up first. `review-service` must also be up before `analytics-service`'s first scheduled refresh runs, or the refresh will partially fail (prompt data will load, review data won't).
 
 ```bash
 cd prompt-service && ./mvnw spring-boot:run        # http://localhost:8000
@@ -159,10 +208,15 @@ cd prompt-service && ./mvnw spring-boot:run        # http://localhost:8000
 cd prompt-review-service && ./mvnw spring-boot:run # http://localhost:8001
 ```
 ```bash
+cd analytics-service
+# activate venv first (see Build above), then:
+uvicorn app.main:app --port 8002                   # http://localhost:8002
+```
+```bash
 cd frontend && npm run dev                          # http://localhost:5173
 ```
 
-Open the frontend and log in with the `AUTH_USERNAME`/`AUTH_PASSWORD` you set in `prompt-service/.env`.
+Open the frontend, log in, and use the **Analytics** tab to view the dashboard. Analytics data refreshes on the interval set by `ANALYTICS_REFRESH_INTERVAL_SEC` — the first refresh runs immediately at startup so data is available from the moment the service starts.
 
 ---
 
@@ -178,6 +232,24 @@ Open the frontend and log in with the `AUTH_USERNAME`/`AUTH_PASSWORD` you set in
 ## API Reference
 
 All endpoints below (except login and health checks) require `Authorization: Bearer <token>`, obtained from `POST /api/auth/login`.
+
+## Analytics API — `analytics-service` — `/api/analytics`
+
+All endpoints require `Authorization: Bearer <token>` (same token issued by `prompt-service`'s `/api/auth/login`). The health check at `GET /health` is unauthenticated.
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/analytics/overview` | Total prompts, total reviews, overall average score, prompts with attachment, most used tag, last refresh timestamp |
+| `GET /api/analytics/trends?interval=day\|week&days=30` | Prompts created and reviews submitted bucketed by day or week over the requested window, zero-filled |
+| `GET /api/analytics/tags` | Per tag: prompt count and average review score, sorted by score descending. Tags with no reviews show `null` score |
+| `GET /api/analytics/leaderboard` | Top 5 reviewers by review count; top and bottom 5 prompts by average score (≥2 reviews required — threshold stated in response) |
+| `GET /api/analytics/correlation` | Pearson correlation between prompt content length and average score, with sample size and plain-language caveat. Returns `null` if sample size < 3 |
+| `GET /health` | `{"status": "UP"}` — unauthenticated |
+
+**Notes on trends endpoint:**
+- `interval=week` buckets use Sunday as the week-ending day (pandas `W-SUN` convention).
+- A small `days` value with `interval=week` may return zero or few buckets if no Sunday falls in the window — documented behavior, not a bug.
+- All endpoints read from an in-memory snapshot refreshed on a schedule, not live from the other services on every request.
 
 ### Authentication — `prompt-service`
 
@@ -302,11 +374,31 @@ Same response shape as the prompts endpoint (`content`/`totalElements`/`totalPag
 | `500` | Unhandled server error |
 
 ---
+## Insights
+
+See `analytics-service/INSIGHTS.md` for three findings from the system's own test data, including an honest assessment of what the data is too thin to conclude. The short version: with 11 prompts and 7 reviews, no statistically meaningful findings are possible — the write-up says so explicitly rather than dressing up a small sample as a trend.
 
 ## Project Structure
 
 ```
 prompt-service-p2/
+├── analytics-service/                     # Analytics, Python / FastAPI
+│   ├── app/
+│   │   ├── main.py                        # FastAPI app, lifespan, CORS, exception handler
+│   │   ├── config.py                      # All env vars, single source of truth
+│   │   ├── routers/analytics.py           # 5 analytics endpoints (reads from snapshot)
+│   │   ├── services/
+│   │   │   ├── auth_client.py             # Login + retry-on-401 helper
+│   │   │   ├── data_collector.py          # Paginated fetch → DataFrames
+│   │   │   └── analytics_engine.py        # pandas compute functions
+│   │   ├── scheduler/refresh_job.py       # APScheduler background refresh
+│   │   ├── state/snapshot.py              # SnapshotStore — atomic in-place update
+│   │   ├── schemas/error.py               # ErrorResponse matching Java shape
+│   │   └── security/jwt_verifier.py       # PyJWT verification + FastAPI dependency
+│   ├── INSIGHTS.md                        # Three findings from test data
+│   ├── requirements.txt
+│   ├── .env.example
+│   └── .gitignore
 ├── prompt-service/                        # Prompt CRUD, auth, attachments, cache
 │   ├── src/main/java/com/ats/prompt_service/
 │   │   ├── controller/                    # PromptController, AuthenticationController
@@ -358,6 +450,12 @@ prompt-service-p2/
 | RestTemplate | prompt-review-service | HTTP calls to prompt-service |
 | SpringDoc OpenAPI 2.x | Both | Swagger UI |
 | React 19 + Vite | frontend | UI |
+| FastAPI + uvicorn | analytics-service | Web framework + ASGI server |
+| pandas | analytics-service | DataFrame aggregation and analytics computation |
+| httpx | analytics-service | Async HTTP client for paginated data collection |
+| PyJWT | analytics-service | JWT verification (same shared secret as Java services) |
+| APScheduler | analytics-service | Background refresh job |
+| python-dotenv | analytics-service | Environment variable loading |
 
 ---
 
@@ -369,3 +467,6 @@ Worth knowing about going in, rather than discovering during a demo:
 - **`prompt-review-service`'s storage is a flat directory of JSON files**, one per review — `findAll()`/paginated listing reads and sorts the full matching set in memory (no database-level `LIMIT`/`OFFSET`), since there's no query engine underneath. Fine at demo scale; would need a real database or an in-memory index to stay fast at high review volumes.
 - **Client-side attachment type-checking is a UX nicety only** — the authoritative check is server-side.
 - **No token refresh** — once a JWT expires, the next request returns `401` and the frontend returns to the login screen.
+- **`analytics-service` uses the same login account as the human frontend user.** In a real system, a background machine caller would have its own separate credentials with appropriate scope — using the same account collapses audit trails (you can't tell from logs whether a `GET /api/prompts` call came from a human or the analytics refresh job) and makes independent rotation impossible. Flagged deliberately rather than presented as correct design.
+- **`analytics-service` has no health check on `prompt-service` or `prompt-review-service`.** Both Java services currently have no working health check endpoint (`/actuator/health` is not available — `spring-boot-starter-actuator` is not in either `pom.xml`, and no custom `/health` route exists). `analytics-service`'s own `GET /health` endpoint is a new pattern introduced in Week 3, not one carried over from the Java services.
+- **analytics-service's snapshot can be stale** by up to `ANALYTICS_REFRESH_INTERVAL_SEC` seconds (default 5 minutes). The `lastRefreshedAt` field in `/api/analytics/overview` always shows when the data was last updated so callers can judge freshness themselves.
