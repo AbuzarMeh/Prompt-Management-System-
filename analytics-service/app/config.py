@@ -35,9 +35,18 @@ class Settings:
         self.analytics_service_password: str = self._require(
             "ANALYTICS_SERVICE_PASSWORD"
         )
+
         self.analytics_refresh_interval_sec: int = int(
             os.getenv("ANALYTICS_REFRESH_INTERVAL_SEC", "300")
         )
+
+        self.cors_allowed_origins: list[str] = [
+            origin.strip()
+            for origin in os.getenv(
+                "CORS_ALLOWED_ORIGINS", "http://localhost:5173"
+            ).split(",")
+            if origin.strip()
+        ]
 
     @staticmethod
     def _require(key: str) -> str:
