@@ -6,3 +6,4 @@ pyjwt
 apscheduler
 numpy
 pandas
+huggingface_hub

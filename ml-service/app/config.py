@@ -34,7 +34,7 @@ class Settings:
             "HF_EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2"
         )
         self.hf_sentiment_model: str = os.getenv(
-            "HF_SENTIMENT_MODEL", "distilbert-base-uncased-finetuned-sst-2-english"
+            "HF_SENTIMENT_MODEL", "cardiffnlp/twitter-roberta-base-sentiment-latest"
         )
 
         self.ml_refresh_interval_sec: int = int(
