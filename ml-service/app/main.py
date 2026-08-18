@@ -11,7 +11,7 @@ from app.security.jwt_verifier import JWTAuthError
 from app.services.auth_client import login_at_startup
 from app.routers.health import router as health_router
 from app.routers.search import router as search_router
-
+from app.routers.review_quality import router as review_quality_router
 
 import logging
 
@@ -38,6 +38,7 @@ app.add_middleware(
 
 app.include_router(health_router)
 app.include_router(search_router)
+app.include_router(review_quality_router)
 
 @app.exception_handler(JWTAuthError)
 async def jwt_auth_error_handler(request: Request, exc: JWTAuthError):
