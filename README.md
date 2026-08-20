@@ -31,16 +31,12 @@ A four-service microservice system for creating, managing, reviewing, and analyz
 
 flowchart TB
 
-    %% =========================
     %% Frontend
-    %% =========================
     subgraph Client["Client"]
         FE["React Frontend<br/>Vite · localhost:5173"]
     end
 
-    %% =========================
     %% Prompt Service
-    %% =========================
     subgraph PS["prompt-service · localhost:8000"]
         PSAuth["POST /api/auth/login<br/>Issues JWT"]
         PSApi["/api/prompts<br/>CRUD + Pagination"]
@@ -48,9 +44,7 @@ flowchart TB
         PSDb[("SQLite<br/>prompt_manager.db")]
     end
 
-    %% =========================
     %% Review Service
-    %% =========================
     subgraph RS["prompt-review-service · localhost:8001"]
         RSApi["/api/reviews<br/>CRUD + Pagination"]
         RSDigest["@Scheduled Digest Job<br/>GET /api/reviews/digest/latest"]
@@ -58,18 +52,14 @@ flowchart TB
         RSFiles[("JSON File Storage<br/>/reviews/*.json")]
     end
 
-    %% =========================
     %% Analytics Service
-    %% =========================
     subgraph AS["analytics-service · localhost:8002"]
         ASApi["/api/analytics/*<br/>5 Read-only Endpoints"]
         ASScheduler["APScheduler<br/>Background Refresh"]
         ASSnapshot[("In-memory Snapshot<br/>SnapshotStore")]
     end
 
-    %% =========================
     %% ML Service
-    %% =========================
     subgraph MLS["ml-service · localhost:8003"]
         MLApi["/api/ml/search<br/>/api/ml/prompts/{id}/similar<br/>/api/ml/review-quality"]
         MLScheduler["APScheduler<br/>Incremental Refresh"]
@@ -77,15 +67,11 @@ flowchart TB
         MLReviewStore[("In-memory<br/>ReviewStore")]
     end
 
-    %% =========================
     %% External Services
-    %% =========================
     Cloudinary[("Cloudinary<br/>Attachment Storage")]
     HF[("Hugging Face<br/>Inference API<br/>(External)")]
 
-    %% =========================
-    %% Frontend → Services
-    %% =========================
+    %% Frontend to Services
     FE -->|"Bearer JWT"| PSAuth
     FE -->|"Bearer JWT"| PSApi
     FE -->|"Bearer JWT"| RSApi
@@ -93,47 +79,36 @@ flowchart TB
     FE -->|"Bearer JWT"| ASApi
     FE -->|"Bearer JWT"| MLApi
 
-    %% =========================
     %% Prompt Service
-    %% =========================
     PSApi --> PSCache
     PSCache --> PSDb
     PSApi -->|"Upload / Delete Attachment"| Cloudinary
 
-    %% =========================
     %% Review Service
-    %% =========================
     RSApi --> RSFiles
-
     RSApi -->|"GET /api/prompts/{id}<br/>Validate + Snapshot + Cache"| PSApi
-
     RSDigest --> RSFiles
     RSAsync --> RSFiles
 
-    %% =========================
     %% Analytics Service
-    %% =========================
     ASScheduler -->|"GET /api/prompts<br/>(Paginated)"| PSApi
     ASScheduler -->|"GET /api/reviews<br/>(Paginated)"| RSApi
     ASScheduler --> ASSnapshot
     ASApi --> ASSnapshot
 
-    %% =========================
     %% ML Service
-    %% =========================
     MLScheduler -->|"GET /api/prompts<br/>(Paginated)"| PSApi
     MLScheduler -->|"GET /api/reviews<br/>(Paginated)"| RSApi
-
     MLScheduler -->|"Generate Embeddings"| HF
     MLScheduler -->|"Sentiment Analysis"| HF
-
     MLScheduler --> MLVectorStore
     MLScheduler --> MLReviewStore
-
     MLApi --> MLVectorStore
     MLApi --> MLReviewStore
-
     MLApi -->|"Fresh Query Embedding"| HF
+```
+
+## What's in this system
 
 ## What's in this system
 
