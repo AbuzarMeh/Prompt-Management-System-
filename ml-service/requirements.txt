@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+httpx
+python-dotenv
+pyjwt
+apscheduler
+numpy
+pandas
+huggingface_hub
