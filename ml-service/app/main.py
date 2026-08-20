@@ -15,15 +15,30 @@ from app.routers.review_quality import router as review_quality_router
 
 import logging
 
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+
+from app.scheduler.refresh_job import run_refresh_cycle
+
+_scheduler = AsyncIOScheduler()
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Log in to prompt-service so auth_client has a token before any
-    # ML routers (added in later commits) need to call it.
     await login_at_startup()
+
+    # Immediate first refresh at startup, same as analytics-service —
+    # so search/review-quality have real data without waiting a full
+    # interval after a fresh boot.
+    await run_refresh_cycle()
+
+    _scheduler.add_job(run_refresh_cycle, "interval", seconds=settings.ml_refresh_interval_sec)
+    _scheduler.start()
+
     yield
+
+    _scheduler.shutdown()
 
 
 app = FastAPI(title="ml-service", lifespan=lifespan)

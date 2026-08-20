@@ -1,34 +1,52 @@
 from fastapi import APIRouter, Depends
 
 from app.security.jwt_verifier import verify_jwt
-from app.services.data_collector import fetch_reviews
-from app.services.review_quality import check_review_quality
+from app.state.review_store import review_store
+
 router = APIRouter(prefix="/api/ml", tags=["review-quality"])
 
 
 @router.get("/review-quality", dependencies=[Depends(verify_jwt)])
 async def review_quality():
     """
-    Fetches all reviews fresh and scores each one's feedback against its
-    numeric score, live — not from a cached/refreshed store like search.
-    Flagged reviews are sorted first, per Part 4's requirement.
-
-    Note: unlike /api/ml/search, this endpoint does not use the
-    incrementally-refreshed vector_store (Part 5 applies only to
-    embeddings). This calls Hugging Face live on every request. This is
-    an intentional scope choice for Week 4 — acceptable for a small
-    review set, but would need the same incremental-refresh treatment
-    as embeddings if the dataset grew large enough to hit rate limits
-    on every page load.
+    Reads from review_store, populated by the scheduled incremental
+    refresh (Part 5) — no live HF calls happen on this request anymore,
+    closing the rate-limit gap flagged when this endpoint was first built.
     """
-    reviews = await fetch_reviews()
+    from app.services.review_quality import expected_direction, is_disagreement, build_reason
+    from app.config import settings
 
+    entries = review_store.get_all()
     results = []
-    for r in reviews:
-        if not r.get("feedback", "").strip():
-            continue
-        results.append(await check_review_quality(r))
+
+    for review_id, entry in entries.items():
+        review = entry["review"]
+        label = entry["sentiment_label"]
+        confidence = entry["sentiment_confidence"]
+        score = review["score"]
+
+        if label is None:
+            flagged = False
+            reason = None
+        else:
+            expected = expected_direction(score)
+            flagged = (
+                is_disagreement(expected, label)
+                and confidence >= settings.sentiment_confidence_threshold
+            )
+            reason = build_reason(score, expected, label, confidence) if flagged else None
+
+        results.append({
+            "reviewId": review_id,
+            "promptId": review["promptId"],
+            "reviewerName": review["reviewerName"],
+            "score": score,
+            "feedback": review["feedback"],
+            "sentimentLabel": label,
+            "sentimentConfidence": confidence,
+            "flagged": flagged,
+            "reason": reason,
+        })
 
     results.sort(key=lambda r: r["flagged"], reverse=True)
-
     return {"totalReviews": len(results), "results": results}
