@@ -4,9 +4,7 @@ A two-service Spring Boot microservice system for creating, managing, and review
 
 ---
 
-## Architecture
-
-```mermaid# Prompt Management System
+# Prompt Management System
 
 A four-service microservice system for creating, managing, reviewing, and analyzing AI prompts — secured with JWT, backed by cloud file storage and caching, with scheduled/async background work, paginated APIs, applied ML (semantic search and review-sentiment checks via the Hugging Face Inference API), and a React frontend.
 
@@ -16,97 +14,126 @@ A four-service microservice system for creating, managing, reviewing, and analyz
 
 ```mermaid
 %%{init: {
-  'theme': 'base',
-  'themeVariables': {
-    'background': '#ffffff',
-    'primaryColor': '#fff4ea',
-    'primaryTextColor': '#3a2f28',
-    'primaryBorderColor': '#e8a26b',
-    'secondaryColor': '#eaf4ff',
-    'secondaryBorderColor': '#7fb3e0',
-    'tertiaryColor': '#fdf6e3',
-    'tertiaryBorderColor': '#e0c26b',
-    'lineColor': '#8a8378',
-    'fontFamily': 'Segoe UI, Helvetica, Arial, sans-serif'
+  "theme": "base",
+  "themeVariables": {
+    "background": "#ffffff",
+    "primaryColor": "#fff4ea",
+    "primaryTextColor": "#3a2f28",
+    "primaryBorderColor": "#e8a26b",
+    "secondaryColor": "#eaf4ff",
+    "secondaryBorderColor": "#7fb3e0",
+    "tertiaryColor": "#fdf6e3",
+    "tertiaryBorderColor": "#e0c26b",
+    "lineColor": "#8a8378",
+    "fontFamily": "Segoe UI, Helvetica, Arial, sans-serif"
   }
 }}%%
+
 flowchart TB
-    subgraph Client
+
+    %% =========================
+    %% Frontend
+    %% =========================
+    subgraph Client["Client"]
         FE["React Frontend<br/>Vite · localhost:5173"]
     end
 
+    %% =========================
+    %% Prompt Service
+    %% =========================
     subgraph PS["prompt-service · localhost:8000"]
-        PSAuth["POST /api/auth/login<br/>(issues JWT)"]
-        PSApi["/api/prompts<br/>CRUD + pagination"]
-        PSCache["Spring Cache<br/>(Redis)"]
+        PSAuth["POST /api/auth/login<br/>Issues JWT"]
+        PSApi["/api/prompts<br/>CRUD + Pagination"]
+        PSCache["Spring Cache<br/>Redis"]
         PSDb[("SQLite<br/>prompt_manager.db")]
     end
 
+    %% =========================
+    %% Review Service
+    %% =========================
     subgraph RS["prompt-review-service · localhost:8001"]
-        RSApi["/api/reviews<br/>CRUD + pagination"]
-        RSDigest["@Scheduled digest job<br/>GET /api/reviews/digest/latest"]
-        RSAsync["@Async notification<br/>notifications.log"]
-        RSFiles[("JSON file storage<br/>/reviews/*.json")]
+        RSApi["/api/reviews<br/>CRUD + Pagination"]
+        RSDigest["@Scheduled Digest Job<br/>GET /api/reviews/digest/latest"]
+        RSAsync["@Async Notification<br/>notifications.log"]
+        RSFiles[("JSON File Storage<br/>/reviews/*.json")]
     end
 
+    %% =========================
+    %% Analytics Service
+    %% =========================
     subgraph AS["analytics-service · localhost:8002"]
-        ASApi["/api/analytics/*<br/>5 read-only endpoints"]
-        ASScheduler["APScheduler<br/>background refresh"]
-        ASSnapshot[("In-memory snapshot<br/>SnapshotStore")]
+        ASApi["/api/analytics/*<br/>5 Read-only Endpoints"]
+        ASScheduler["APScheduler<br/>Background Refresh"]
+        ASSnapshot[("In-memory Snapshot<br/>SnapshotStore")]
     end
 
+    %% =========================
+    %% ML Service
+    %% =========================
     subgraph MLS["ml-service · localhost:8003"]
         MLApi["/api/ml/search<br/>/api/ml/prompts/{id}/similar<br/>/api/ml/review-quality"]
-        MLScheduler["APScheduler<br/>incremental refresh"]
+        MLScheduler["APScheduler<br/>Incremental Refresh"]
         MLVectorStore[("In-memory<br/>VectorStore")]
         MLReviewStore[("In-memory<br/>ReviewStore")]
     end
 
-    Cloudinary[("Cloudinary<br/>attachment storage")]
-    HF[("Hugging Face<br/>Inference API<br/>(external)")]
+    %% =========================
+    %% External Services
+    %% =========================
+    Cloudinary[("Cloudinary<br/>Attachment Storage")]
+    HF[("Hugging Face<br/>Inference API<br/>(External)")]
 
-    FE -- "Bearer JWT on every request" --> PSAuth
-    FE -- "Bearer JWT on every request" --> PSApi
-    FE -- "Bearer JWT on every request" --> RSApi
-    FE -- "Bearer JWT on every request" --> RSDigest
-    FE -- "Bearer JWT on every request" --> ASApi
-    FE -- "Bearer JWT on every request" --> MLApi
+    %% =========================
+    %% Frontend → Services
+    %% =========================
+    FE -->|"Bearer JWT"| PSAuth
+    FE -->|"Bearer JWT"| PSApi
+    FE -->|"Bearer JWT"| RSApi
+    FE -->|"Bearer JWT"| RSDigest
+    FE -->|"Bearer JWT"| ASApi
+    FE -->|"Bearer JWT"| MLApi
 
-    PSApi --> PSCache --> PSDb
-    PSApi -- "upload / delete attachment" --> Cloudinary
+    %% =========================
+    %% Prompt Service
+    %% =========================
+    PSApi --> PSCache
+    PSCache --> PSDb
+    PSApi -->|"Upload / Delete Attachment"| Cloudinary
 
+    %% =========================
+    %% Review Service
+    %% =========================
     RSApi --> RSFiles
-    RSApi -- "GET /api/prompts/{id}<br/>(validates + snapshots, hits cache)" --> PSApi
+
+    RSApi -->|"GET /api/prompts/{id}<br/>Validate + Snapshot + Cache"| PSApi
+
     RSDigest --> RSFiles
     RSAsync --> RSFiles
 
-    ASScheduler -- "GET /api/prompts (paginated)" --> PSApi
-    ASScheduler -- "GET /api/reviews (paginated)" --> RSApi
+    %% =========================
+    %% Analytics Service
+    %% =========================
+    ASScheduler -->|"GET /api/prompts<br/>(Paginated)"| PSApi
+    ASScheduler -->|"GET /api/reviews<br/>(Paginated)"| RSApi
     ASScheduler --> ASSnapshot
     ASApi --> ASSnapshot
 
-    MLScheduler -- "GET /api/prompts (paginated)" --> PSApi
-    MLScheduler -- "GET /api/reviews (paginated)" --> RSApi
-    MLScheduler -- "embeddings" --> HF
-    MLScheduler -- "sentiment" --> HF
+    %% =========================
+    %% ML Service
+    %% =========================
+    MLScheduler -->|"GET /api/prompts<br/>(Paginated)"| PSApi
+    MLScheduler -->|"GET /api/reviews<br/>(Paginated)"| RSApi
+
+    MLScheduler -->|"Generate Embeddings"| HF
+    MLScheduler -->|"Sentiment Analysis"| HF
+
     MLScheduler --> MLVectorStore
     MLScheduler --> MLReviewStore
+
     MLApi --> MLVectorStore
     MLApi --> MLReviewStore
-    MLApi -- "fresh query embedding" --> HF
-```
 
-All four services are fully independent — no shared database, no shared codebase, communication only over HTTP. `analytics-service` and `ml-service` each log in once at startup using their own credentials (same login endpoint as the frontend, same shared JWT secret — see Known Limitations), page through prompts and reviews on a schedule, and keep their own in-memory state. `ml-service` additionally calls the external Hugging Face Inference API for embeddings (semantic search) and sentiment classification (review quality check) — it never reads `analytics-service`'s snapshot or either Java service's storage directly.
-
-| Service | Port | Storage | Stack |
-|---|---|---|---|
-| `prompt-service` | `8000` | SQLite (`prompt_manager.db`) + Redis cache | Java 21 / Spring Boot 3.1.0 |
-| `prompt-review-service` | `8001` | Flat JSON files (`/reviews/`) | Java 17 / Spring Boot 3.3.5 |
-| `analytics-service` | `8002` | In-memory snapshot (no database) | Python 3.11+ / FastAPI |
-| `ml-service` | `8003` | In-memory vector store + review-sentiment store (no database) | Python 3.11+ / FastAPI |
-| `frontend` | `5173` (dev) | — (calls all four services directly) | React 19 / Vite |
-
----
+    MLApi -->|"Fresh Query Embedding"| HF
 
 ## What's in this system
 
